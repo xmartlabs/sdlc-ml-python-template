@@ -94,6 +94,9 @@ Confirm correctness continuously, not just at the end.
   `integration` marker. `tests/test_makefile_test_targets.py` guards this.
 - Close work with `make check` and the `requesting-code-review` / `verify_changes`
   skills. For bugs, drive `systematic_debugging` (reproduce → isolate → fix → verify).
+- A green gate does not show that the behavior works: exercise what changed and report
+  a status with evidence for each check. Projects declare their scenarios in
+  `docs/VERIFICATION.md`; see [functional-verification.md](functional-verification.md).
 - Command: `/verify`. CI is read-only — fix locally with `make fix` / `make format`.
 
 ### 5. Compound

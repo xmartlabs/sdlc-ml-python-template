@@ -8,9 +8,8 @@ finish the job.
 Stdlib-only on purpose: this script must run on a fresh clone before any
 virtual environment or dev dependency exists (``python3 scripts/init_project.py``).
 
-Lines pointing at the upstream template repository
-(``git@github.com:...sdlc-ml-python-template.git``, or the former
-``...ml-python-base.git``) are never rewritten — the template-sync workflow
+Lines pointing at the upstream template repository (over SSH or HTTPS) are
+never rewritten — the template-sync workflow
 (docs/template-sync.md) depends on them.
 
 It also selects the project's **harness level** (ADR-0003): ``minimal`` by
@@ -32,10 +31,14 @@ from pathlib import Path
 OLD_PACKAGE = "ml_python_base"
 OLD_DIST = "ml-python-base"
 
-# Lines that must keep pointing at the upstream template repo — under its
-# current name (sdlc-ml-python-template) and its former one (ml-python-base).
+# Preserve current and legacy upstream URLs, including customized HTTPS remotes,
+# and the bare `owner/name` slugs of the upstream repositories: they name the
+# template, not this project.
 UPSTREAM_URL_PATTERN = re.compile(
-    r"git@github\.com:\S*(?:ml-python-base|sdlc-ml-python-template)\.git"
+    r"(?:(?:git@github\.com:|https://github\.com/)\S*"
+    r"(?:ml-python-base|sdlc-ml-python-template)"
+    r"|(?<![\w./-])(?:marcosdh1987/ml-python-base|xmartlabs/sdlc-ml-python-template))"
+    r"(?:\.git)?(?=$|[^\w./-])"
 )
 
 # Harness levels (ADR-0003). Read with tomllib, not the engine: this script
@@ -55,6 +58,7 @@ REWRITE_ALLOWLIST: tuple[str, ...] = (
     "pyproject.toml",
     "Makefile",
     "adapters/registry.toml",
+    "adapters/templates/skills_catalog.md.j2",
     "docs/harness-architecture.md",
     "docs/skills-management.md",
     "docs/template-sync.md",
@@ -272,7 +276,8 @@ def run(
     if has_levels:
         write_level_selection(root, level, dry_run)
     print("Done. Next steps (chained automatically by `make init`):")
-    print("  make install && make sync-skills && make template-remote-setup && make ci")
+    print("  make install && make format && make sync-skills")
+    print("  make template-remote-setup && make ci")
 
 
 def main(argv: list[str] | None = None) -> int:

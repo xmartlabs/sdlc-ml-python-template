@@ -25,11 +25,8 @@ This file defines Level 4 orchestration so complex tasks follow deterministic ex
 ## Automation Validation
 
 - Validate results against `.github/automation.md` requirements.
-- Prefer project command sequence for quality gates:
-  - `make format`
-  - `make fix`
-  - `make lint`
-  - `make test`
+- Fix locally with `make format` / `make fix`, then verify with `make check` (it already
+  lints and tests). Report the outcome as `verify_changes` defines.
 
 ## Skill Invocation Rule
 

@@ -32,6 +32,9 @@ Override them when needed:
 make template-remote-setup TEMPLATE_REPO=git@github.com:your-org/your-template.git TEMPLATE_BRANCH=main
 ```
 
+For an existing checkout, rerun `make template-remote-setup` to update an old
+`template` remote to the default URL. The target updates that remote in place.
+
 ## Preview Incoming Changes
 
 Before applying updates, fetch and inspect what is coming from the template:
@@ -58,7 +61,8 @@ make template-sync PREVIEW=1                # show the incoming governance diff,
 
 What it syncs (the governance layer):
 
-- `.github/skills/`, `.github/skills-external/`, `.github/agents/`
+- `.github/skills/`, `.github/skills-external/`, `.github/agents/`,
+  `.github/harness-levels.toml`
 - `.github/*.md` governance: `architecture`, `standards`, `domain-boundaries`, `sdlc`,
   `orchestration`, `automation`, `portability`
 - `adapters/templates/`
@@ -73,9 +77,35 @@ changes its tool set). `TOOL` accepts `all` (default) or `opencode | claude | an
 codex | copilot`. Override the manifest via `[template_sync] governance_paths` in
 `adapters/registry.toml` if needed.
 
-After it runs, review with `git diff`, then `make check-sync && make check`, and commit
+After it runs, review with `git diff HEAD`, then `make check-sync && make check`, and commit
 (ideally on a branch). If your project locally customized a governance file, the overwrite
-surfaces in `git diff` for you to reconcile.
+surfaces in `git diff HEAD` for you to reconcile.
+
+To customize without losing the edit on the next sync, use what the project owns: its own
+files under `.github/skills/`, `harness.toml`, `adapters/registry.toml`, and any adapter
+text outside the generated region. The sync never writes those.
+
+### Adopt the project documents
+
+`docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md` and `docs/VERIFICATION.md` belong
+to the project, so no sync creates or overwrites them. The adapters tell agents to open
+them only when they exist, and that instruction does arrive with `make template-sync`
+(it lives in `adapters/templates/`). To add the templates a project is missing, after a
+sync has fetched the release:
+
+```bash
+REF=v2.5.0
+for doc in PRODUCT DESIGN SECURITY VERIFICATION functional-verification; do
+  [ -e "docs/$doc.md" ] || git checkout "$REF" -- "docs/$doc.md"
+done
+```
+
+An existing file is left as it is. Delete the documents you do not want.
+
+They are not seeded automatically for two reasons. Deleting one is a supported choice,
+and an automatic step would bring it back on every sync. And `scripts/template_sync.py`
+is itself a platform path: an existing project runs its own older copy, so a new option
+there would not reach the projects that need it.
 
 ## Synchronization ownership and protocol
 
@@ -93,7 +123,8 @@ The contract separates two channels that must never be applied together:
 The registry is the machine-readable inventory. The current governance channel
 contains only:
 
-- `.github/skills/`, `.github/skills-external/`, and `.github/agents/`;
+- `.github/skills/`, `.github/skills-external/`, `.github/agents/`, and
+  `.github/harness-levels.toml`;
 - `.github/architecture.md`, `standards.md`, `domain-boundaries.md`, `sdlc.md`,
   `orchestration.md`, `automation.md`, and `portability.md`;
 - `adapters/templates/`.

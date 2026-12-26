@@ -24,11 +24,14 @@ before any file is touched. See `docs/skills-management.md` → *Harness levels*
 
 1. `make install` — recreates `.venv` and regenerates `uv.lock` under the new
    package name (the lock file is never text-rewritten).
-2. `make sync-skills` — rebuilds native skill/agent views and adapter regions,
+2. `make format` — a new package name changes line lengths and import order, and the
+   final gate only checks the format.
+3. `make sync-skills` — rebuilds native skill/agent views and adapter regions,
    proving the renamed sync engine (`python -m <name>.skills_sync`) resolves.
-3. `make template-remote-setup` — adds the `template` git remote so the
+4. `make template-remote-setup` — adds the `template` git remote so the
    project can keep receiving template updates (see `docs/template-sync.md`).
-4. `make ci` — read-only quality gate (`make check` + `make check-sync`).
+5. `make ci` — read-only gate (`make check`, `make check-sync`, `make check-derived-projects`
+   and `make check-docs-coverage`).
 
 Preview everything without writing a byte:
 
@@ -48,20 +51,40 @@ any virtual environment exists. Steps:
 - Purges stale `__pycache__` directories under `src/` and `tests/`.
 - Renames `src/ml_python_base` → `src/<name>`.
 - Rewrites `ml_python_base` / `ml-python-base` across an explicit allowlist
-  (`pyproject.toml`, `Makefile`, `adapters/registry.toml`, docs, agents
+  (`pyproject.toml`, `Makefile`, `adapters/registry.toml`, the catalog template, docs, agents
   README, notebook kernel name, devcontainer name, and all Python sources).
-- **Preserves every line containing the upstream template URL**
-  (`git@github.com:...sdlc-ml-python-template.git`, or the former `...ml-python-base.git`): `TEMPLATE_REPO` in the `Makefile`
+- **Preserves every line containing the upstream template URL** (SSH or HTTPS,
+  including legacy template URLs) or its `owner/name` slug: `TEMPLATE_REPO` in the `Makefile`
   and the example in `docs/template-sync.md` must keep pointing at the
   template or `make template-sync-merge` breaks.
 - Creates `.env` from `.env.example` if absent. Review it afterwards — model
   endpoints default to localhost and are machine-specific. `.env` is
   gitignored; never commit it.
 
+## Which tests a new project inherits
+
+`make init` keeps all of `tests/`, because the project also keeps the sync engine and the
+governed skills those tests protect. Each kind has its own rule:
+
+| Kind | Where | In a new project |
+|---|---|---|
+| Governance and engine | `tests/skills_sync/`, `tests/governance/`, `tests/routing/`, `tests/harness_release/` | Run. What a test expects of the native views and adapters comes from the skills `harness.toml` selects, never from the `full` catalog |
+| Optional skills | same files | A skill outside the level must be *absent* from the views and never named by an adapter. The test checks that instead of skipping |
+| Bootstrap script | `tests/init_project/test_init_project.py` | Run against a miniature repository. This folder is never renamed |
+| Creating a project | `tests/init_project/test_derived_projects.py` | Not part of `make check`. `make ci` skips it: there is no template left to create one from |
+
+The last file is the regression guard. In the template's `make ci` it creates one project
+per harness level, under a different and longer name, and runs the inherited suite inside
+it. A test that passes only in this repository turns the template red, not its projects.
+
 ## After init
 
 - Review the diff and commit the initialization as a single commit.
 - Point `origin` at your new project's repository.
+- Fill in the optional project documents that earn their place: `docs/PRODUCT.md`,
+  `docs/DESIGN.md`, `docs/SECURITY.md` and `docs/VERIFICATION.md`. Remove the
+  `Status: TEMPLATE` line from each one you complete, and delete the ones you do not
+  need. `docs/VERIFICATION.md` usually pays off first.
 - To develop against a self-hosted model on your own Mac instead of a cloud
   model, set it up once with `docs/local-model-mac-setup.md` (LM Studio ->
   local LiteLLM -> `make opencode`, plus the environment-variable contract).

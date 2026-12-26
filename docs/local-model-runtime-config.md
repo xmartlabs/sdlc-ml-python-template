@@ -98,6 +98,9 @@ Copilot specifically:
   Copilot agent mode; 32k is the edge.
 - Set context length in LM Studio (KV cache) / Ollama `num_ctx`; confirm the served id matches
   `provider.lmstudio.models` in `opencode.json` and the gateway `model_name`.
+- The names under `provider.gateway.models` in `opencode.json` are example aliases. Replace
+  them with the `model_name` entries of your own `gateway/config.yaml`. Keep notes like this
+  one out of the file: OpenCode rejects unknown keys and does not start.
 - Temperature 0.2 (set at the gateway per lever 1, or in LM Studio / `opencode.json`).
 
 ## Hard lever 3 — VS Code / Copilot settings
@@ -205,6 +208,41 @@ repetition loops). What they cannot do is raise the model's own capability. A 27
 hard logic spoon-fed in tiny pieces. Use it for small spikes and mechanical edits; for a
 correct, complete artifact, plan and do the hard parts with a stronger model and let the local
 one fill in the small, well-scoped steps.
+
+## Project documents may go unread
+
+The adapters and `LOCAL_AGENT.md` tell agents to open `docs/PRODUCT.md` before a behavior
+change and `docs/VERIFICATION.md` before finishing. That is a soft rule, and for some models
+or runtimes it is not enough.
+
+**What was observed.** Qwen Bonsai 27B on OpenCode opened neither document in 4 of 4
+exploratory runs, under two different wordings of the rule. In the last three it left a
+green gate, but never mentioned a required check that it could not run. The commercial
+agents given the same final text opened both. This is one local model, on one runtime and
+one small task: it says nothing about other local models, nor whether the model or the
+runtime is the reason. Numbers and limits are in
+[ADR-0005](adr/0005-declare-functional-checks-in-markdown-and-report-a-status.md).
+
+**Until there is something better**, do not assume the documents were read:
+
+- Put the product rule that matters in the task itself, or name the document there.
+- Run the scenarios in `docs/VERIFICATION.md` yourself before accepting the work. A green
+  gate and a `✅ DONE` line do not cover them.
+- Move a scenario that must always hold into `tests/`, where the gate enforces it.
+
+These follow from how the harness works; their effect on the model was not measured.
+
+**Future research, not implemented.** An optional mechanism could supply the context instead
+of asking for it, for example a runtime plugin that reminds the model of the active
+documents after its first edit. To be worth adding it has to beat the current text in
+repeated runs with a control arm, stay off by default, and cost little context.
+
+A second small case is worth running: whether models, local ones above all, follow the two
+**Every change** rules that open each adapter. One task asks for a one-line bug fix and
+observes whether the agent runs a reproduction before its first edit. Another needs a
+transformation of a file in `data/raw/` and compares its checksum before and after. Both can
+be read from the log and the disk, with no model as judge, against the same harness without
+the rules.
 
 ## Why soft rules alone fail (for the record)
 

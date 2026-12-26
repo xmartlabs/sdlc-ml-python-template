@@ -73,7 +73,8 @@ adapter file.
 ## Quality model
 
 - CI is **read-only**: `make ci` = `make check` (ruff format --check, ruff check,
-  bandit, mypy, pytest) + `make check-sync` (drift gate). Never relies on CI to
+  bandit, mypy, pytest) + `make check-sync` (drift gate) + `make check-derived-projects` +
+  `make check-docs-coverage`. Never relies on CI to
   format or fix.
 - Run `make format` / `make fix` locally before pushing.
 - Engine behavior is pinned by `tests/skills_sync/` — including a golden test that

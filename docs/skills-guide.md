@@ -115,7 +115,8 @@ See `docs/skills-management.md` → *Harness levels* and ADR-0003.
 
 Three signals, in the order the model meets them:
 
-1. **The adapter block** (about 5 KB). Intent lines first, then primitives, then
+1. **The adapter block** (about 6 KB). The rules for every change and the working loop checkpoints first (which project
+   document to open, and when), then the intent lines, then primitives, then
    optional skills, then the routing rules, the small-model path, the policies and
    the legacy names. This is all a small model has to read to route correctly.
 2. **The `description`** in the native `SKILL.md`. Tools that support skill

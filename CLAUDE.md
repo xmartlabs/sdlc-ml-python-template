@@ -4,7 +4,7 @@ Use this repository-level structure as the canonical source of instructions.
 
 ## Governance
 
-Always read and apply these files before generating code or plans:
+Read and apply these files before planning or writing any non-trivial change:
 
 - `.github/architecture.md`
 - `.github/standards.md`
@@ -24,7 +24,8 @@ size, risk, and reversibility.
 
 #### Tiny changes
 
-For typos, comments, one-line fixes, or obvious local edits:
+For typos, comments, or obvious local edits that change no behavior. Size is not the
+test: the **Every change** rules below apply to a one-line edit too.
 
 - Read the target file before editing.
 - Make the smallest safe change.
@@ -90,29 +91,22 @@ architecture choice does.
 
 ## Native Skills
 
-Claude Code discovers internal and synced external skills from:
-
-- `.claude/skills/`
-
-Generate or refresh that native layout with:
-
-- `make setup-claude-skills`
-
-The governed internal source of truth remains:
-
-- `.github/skills/`
-
-External synced/vendor skills remain in:
-
-- `.github/skills-external/`
-
-Antigravity uses a separate generated native workspace mirror at:
-
-- `.agents/skills/`
-
-If overlap exists, prefer `.github/skills/` over `.github/skills-external/`.
-
 <!-- BEGIN GENERATED SKILLS (managed by skills_sync; do not edit) -->
+**Every change, even one line:**
+
+- Original data is immutable: never overwrite it in place (`data/raw/`).
+- Bug fix: reproduce it and state a hypothesis before editing (`.github/standards.md`).
+
+**Working loop checkpoints** — for a change someone can observe, not a typo, a comment or a pure refactor:
+
+1. **Ground, before the first edit.** Open the document for what you will change:
+   - a feature, rule, output or default → `docs/PRODUCT.md`
+   - how people or programs use it (UI, API, CLI) → `docs/DESIGN.md`
+   - permissions, data, secrets or external services → `docs/SECURITY.md`
+2. **Verify, before saying it is done.** Open `docs/VERIFICATION.md`, run each scenario covering the change and report its status. One you could not run is `BLOCKED` or `NOT_RUN`, with the reason; a green gate does not replace it.
+
+Skip documents missing or marked `Status: TEMPLATE`. Active ones: `grep -L "Status: TEMPLATE" docs/PRODUCT.md docs/DESIGN.md docs/SECURITY.md docs/VERIFICATION.md`
+
 Skills are projected into `.claude/skills/`; governed sources: `.github/skills/` (internal, wins on name conflicts) and `.github/skills-external/` (vendored). Full catalog (families, visibility, profiles): `docs/generated/skills-catalog.md`.
 
 **Start here — match the intent, then read that skill (9 entrypoints own every task):**
@@ -175,7 +169,7 @@ Prefer system-enforced quality over model-only behavior:
 - Automation policy: `.github/automation.md`
 - Local sequence: `make format` -> `make fix`; CI-safe gate: `make check`.
 - CI is read-only (`make ci` = `make check` + `make check-sync` +
-  `make check-docs-coverage`) — never relies on CI to format or fix.
+  `make check-derived-projects` + `make check-docs-coverage`) — never relies on CI to format or fix.
 
 Check `Makefile` before suggesting commands.
 

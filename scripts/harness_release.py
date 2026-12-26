@@ -68,6 +68,9 @@ SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 # delta that is a subset of this pair is the release, not a platform change.
 VERSION_BUMP_PATHS = frozenset({"pyproject.toml", "uv.lock"})
 
+# Git's well-known empty tree: diffing a first release against it lists every file.
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 
 class ReleaseError(Exception):
     """Raised on invalid input; carries the process exit code to surface."""
@@ -201,6 +204,23 @@ def tag_exists(root: Path, version: str, runner=run) -> bool:
     return bool(out)
 
 
+def resolve_commit(root: Path, ref: str, runner=run) -> str:
+    """Full SHA of the commit `ref` points at.
+
+    `^{commit}` peels an annotated tag. A plain `git rev-parse <tag>` returns the SHA
+    of the tag object, which is not the commit it marks.
+    """
+    result = runner(
+        ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+        root,
+        check=False,
+        capture=True,
+    )
+    if result.returncode != 0:
+        raise ReleaseError(f"'{ref}' does not resolve to a commit.", EXIT_MISSING)
+    return result.stdout.strip()
+
+
 def working_tree_clean(root: Path, runner=run) -> bool:
     out = runner(["git", "status", "--porcelain"], root, capture=True).stdout.strip()
     return not out
@@ -242,9 +262,19 @@ def extract_changelog_section(root: Path, version: str) -> str:
     return match.group(1).strip() + "\n"
 
 
-def load_sync_policy(root: Path) -> tuple[list[str], list[str], int]:
-    """Return (governance_paths, platform_paths, protocol) from the registry."""
-    data = tomllib.loads((root / "adapters/registry.toml").read_text(encoding="utf-8"))
+def load_sync_policy(
+    root: Path, ref: str | None = None, runner=run
+) -> tuple[list[str], list[str], int]:
+    """Return (governance_paths, platform_paths, protocol) from the registry.
+
+    Reads the working tree, or the registry as it was at `ref`.
+    """
+    registry = "adapters/registry.toml"
+    if ref is None:
+        text = (root / registry).read_text(encoding="utf-8")
+    else:
+        text = runner(["git", "show", f"{ref}:{registry}"], root, capture=True).stdout
+    data = tomllib.loads(text)
     section = data.get("template_sync", {})
     governance = list(section.get("governance_paths", []))
     platform = list(section.get("platform_paths", []))
@@ -252,10 +282,15 @@ def load_sync_policy(root: Path) -> tuple[list[str], list[str], int]:
     return governance, platform, protocol
 
 
-def changed_paths(root: Path, base_ref: str, runner=run) -> list[tuple[str, str]]:
-    """Return (status, path) tuples for base_ref..HEAD via name-status."""
+def changed_paths(
+    root: Path, base_ref: str, runner=run, head: str = "HEAD"
+) -> list[tuple[str, str]]:
+    """Return (status, path) tuples for base_ref..head via name-status.
+
+    A rename yields both paths: a file moved out of a channel also changes it.
+    """
     out = runner(
-        ["git", "diff", "--name-status", f"{base_ref}..HEAD"],
+        ["git", "diff", "--name-status", base_ref, head, "--"],
         root,
         capture=True,
     ).stdout
@@ -265,8 +300,8 @@ def changed_paths(root: Path, base_ref: str, runner=run) -> list[tuple[str, str]
             continue
         parts = line.split("\t")
         status = parts[0][0]  # R100 → R, M → M, etc.
-        path = parts[-1]  # renames put the new path last
-        entries.append((status, path))
+        paths = parts[1:] if status == "R" else parts[-1:]
+        entries.extend((status, path) for path in paths)
     return entries
 
 
@@ -305,6 +340,17 @@ def classify_paths(
     )
 
 
+def platform_changes(classification: Classification) -> tuple[str, ...]:
+    """The platform paths that make a release a platform release, or ().
+
+    The one rule shared by the preflight and the manifest: when the delta is only the
+    version bump, the release itself explains it. Otherwise every path counts.
+    """
+    if set(classification.platform) <= VERSION_BUMP_PATHS:
+        return ()
+    return classification.platform
+
+
 def recommend_bump(classification: Classification) -> str:
     if classification.removed or classification.platform:
         return "major"
@@ -330,11 +376,18 @@ def bump_version(version: str, bump: str) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def latest_tag(root: Path, runner=run) -> str | None:
-    """Return the most recent reachable tag (e.g. 'v0.3.0'), or None."""
-    out = runner(
-        ["git", "describe", "--tags", "--abbrev=0"], root, check=False, capture=True
-    ).stdout.strip()
+def latest_tag(
+    root: Path, runner=run, *, head: str = "HEAD", exclude: str | None = None
+) -> str | None:
+    """Return the most recent release tag reachable from `head`, or None.
+
+    Only vX.Y.Z counts: a nightly, archive or `-rc` tag is not a previous release.
+    """
+    cmd = ["git", "describe", "--tags", "--abbrev=0"]
+    cmd += ["--match", "v[0-9]*.[0-9]*.[0-9]*", "--exclude", "*-*"]
+    if exclude:
+        cmd += ["--exclude", exclude]
+    out = runner([*cmd, head], root, check=False, capture=True).stdout.strip()
     return out or None
 
 
@@ -359,6 +412,7 @@ def resolve_base_ref(root: Path, base_ref: str | None, runner=run) -> str | None
     classification is skipped entirely, and that must never happen silently.
     """
     if base_ref:
+        resolve_commit(root, base_ref, runner)  # fail here, not inside `git diff`
         return base_ref
     resolved = latest_tag(root, runner)
     if resolved:
@@ -561,11 +615,12 @@ def check_release(
             changed_paths(root, base_ref, runner), governance, platform
         )
         if classification.platform and not allow_platform:
+            blocking = platform_changes(classification)
             # Every release necessarily edits pyproject.toml + uv.lock (the version
             # bump itself). When the platform delta is exactly that pair, the manual
             # verification standards.md used to prescribe is automated here instead
             # of demanding --allow-platform every single time.
-            if set(classification.platform) <= VERSION_BUMP_PATHS:
+            if not blocking:
                 print(
                     "👉 Platform delta is exactly the version bump "
                     f"({', '.join(sorted(classification.platform))}) — auto-allowed."
@@ -575,7 +630,7 @@ def check_release(
                     Problem(
                         "platform_change",
                         "Release changes platform paths "
-                        f"({', '.join(classification.platform)}); platform changes "
+                        f"({', '.join(blocking)}); platform changes "
                         "need a separate reviewed PR/release "
                         "(pass --allow-platform to override).",
                         EXIT_INCOMPAT,
@@ -598,6 +653,57 @@ def check_release(
 # --------------------------------------------------------------------------- #
 # Release manifest
 # --------------------------------------------------------------------------- #
+
+
+def previous_release(
+    root: Path, version: str, head: str, base_ref: str | None = None, runner=run
+) -> str | None:
+    """The release that `version` is compared with, or None for a first release.
+
+    An explicit `base_ref` wins. Otherwise it is the nearest tag behind `head`, the same
+    one the preflight uses. When lower versions exist but none is behind `head` (a
+    mirrored history), or the clone is shallow, this raises: guessing would record a
+    false delta.
+    """
+    own_tag = f"v{version}"
+    if base_ref:
+        resolve_commit(root, base_ref, runner)
+        if base_ref == own_tag:
+            raise ReleaseError(
+                f"'{base_ref}' is the release itself; pass the one before it.",
+                EXIT_INVALID,
+            )
+        return base_ref
+    found = latest_tag(root, runner, head=head, exclude=own_tag)
+    if found:
+        return found
+    tags = runner(["git", "tag", "--list", "v*"], root, capture=True).stdout.split()
+    versions = [tag[1:] for tag in tags if is_valid_semver(tag[1:])]
+    shallow = runner(
+        ["git", "rev-parse", "--is-shallow-repository"], root, capture=True
+    ).stdout.strip()
+    if shallow == "true" or any(
+        parse_semver(v) < parse_semver(version) for v in versions
+    ):
+        raise ReleaseError(
+            f"Cannot find the release before {own_tag} in its history. Fetch the full "
+            "history and tags, or name it with --base-ref (make: BASE_REF=vX.Y.Z).",
+            EXIT_MISSING,
+        )
+    return None
+
+
+def release_platform_paths(
+    root: Path, version: str, head: str, base_ref: str | None = None, runner=run
+) -> list[str]:
+    """Platform paths changed by a release, classified by the policy it ships.
+
+    A first release has nothing to compare with, so every platform file is new.
+    """
+    base = previous_release(root, version, head, base_ref, runner)
+    governance, platform, _ = load_sync_policy(root, head, runner)
+    entries = changed_paths(root, base or EMPTY_TREE, runner, head)
+    return sorted(set(platform_changes(classify_paths(entries, governance, platform))))
 
 
 def build_release_manifest(
@@ -915,6 +1021,7 @@ def write_release_manifest(
     version: str,
     published_at: str,
     *,
+    base_ref: str | None = None,
     breaking: bool = False,
     migration: str | None = None,
     provenance: Provenance | None = None,
@@ -933,8 +1040,10 @@ def write_release_manifest(
             f"Tag '{ref}' does not exist yet. Create the tag before the manifest.",
             EXIT_MISSING,
         )
-    commit = runner(["git", "rev-parse", ref], root, capture=True).stdout.strip()
-    governance, _platform, protocol = load_sync_policy(root)
+    # Everything below is read at this commit, so later work on the branch cannot leak in.
+    commit = resolve_commit(root, f"refs/tags/{ref}", runner)
+    governance, _platform, protocol = load_sync_policy(root, commit, runner)
+    platform_paths = release_platform_paths(root, version, commit, base_ref, runner)
     manifest = build_release_manifest(
         repository=repository(),
         version=version,
@@ -945,14 +1054,16 @@ def write_release_manifest(
         breaking=breaking,
         migration_document=migration,
         governance_paths=governance,
-        platform_changed=False,
-        platform_paths=[],
+        platform_changed=bool(platform_paths),
+        platform_paths=platform_paths,
         proposals=list(prov.proposals),
         source_issues=list(prov.source_issues),
         source_pull_requests=list(prov.source_pull_requests),
-        governance_tree_sha256=hash_tree_at_ref(root, governance, ref, runner),
-        skills_lock_sha256=hash_file_at_ref(root, "skills-lock.json", ref, runner),
-        registry_sha256=hash_file_at_ref(root, "adapters/registry.toml", ref, runner),
+        governance_tree_sha256=hash_tree_at_ref(root, governance, commit, runner),
+        skills_lock_sha256=hash_file_at_ref(root, "skills-lock.json", commit, runner),
+        registry_sha256=hash_file_at_ref(
+            root, "adapters/registry.toml", commit, runner
+        ),
     )
     errors = validate_manifest(manifest, load_schema())
     if errors:
@@ -975,6 +1086,7 @@ def cmd_release_manifest(args: argparse.Namespace) -> int:
         REPO_ROOT,
         args.version,
         args.published_at,
+        base_ref=args.base_ref,
         breaking=args.breaking,
         migration=args.migration,
         provenance=_provenance_from_args(args),
@@ -1013,7 +1125,8 @@ def cmd_release(args: argparse.Namespace) -> int:
     print("   # 3. Generate the release manifest (written to git-ignored dist/)")
     print(
         f"   make harness-release-manifest VERSION={version} "
-        "PUBLISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        + (f"BASE_REF={args.base_ref} " if args.base_ref else "")
+        + "PUBLISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     )
     print("   # 4. Attach the manifest asset to the Release")
     print(f"   gh release upload {ref} dist/harness-release-{ref}.yaml")
@@ -1281,11 +1394,22 @@ def cmd_publish(args: argparse.Namespace) -> int:
             check_git=True,
         )
     )
+    # The manifest is written after the tag is public, so anything that would make it
+    # fail or guess has to stop the release here.
+    platform_paths: list[str] = []
+    try:
+        platform_paths = release_platform_paths(REPO_ROOT, version, "HEAD", base_ref)
+    except ReleaseError as exc:
+        problems.append(Problem("baseline_unresolved", str(exc), exc.exit_code))
     if not args.skip_gates and not any(p.code == "invalid_semver" for p in problems):
         problems.extend(_run_gates())
     code = _print_problems(problems)
     if code != EXIT_OK:
         return code
+    print(
+        f"👉 The manifest will record platform.changed={_scalar(bool(platform_paths))}"
+        + (f" ({', '.join(platform_paths)})" if platform_paths else "")
+    )
 
     notes_rel = f"dist/release-notes-{ref}.md"
     manifest_rel = f"dist/harness-release-{ref}.yaml"
@@ -1305,6 +1429,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
             REPO_ROOT,
             version,
             published_at,
+            base_ref=base_ref,
             breaking=args.breaking,
             migration=args.migration,
             provenance=_provenance_from_args(args),
@@ -1417,6 +1542,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     rm = sub.add_parser("release-manifest", help="Generate the release asset.")
     rm.add_argument("--version", required=True)
     rm.add_argument("--published-at", required=True, help="ISO-8601 timestamp.")
+    rm.add_argument(
+        "--base-ref", default=None, help="Default: the release before VERSION."
+    )
     rm.add_argument("--breaking", action="store_true")
     rm.add_argument("--migration", default=None, help="Migration document path/URL.")
     _add_provenance_args(rm)

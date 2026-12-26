@@ -28,6 +28,18 @@ def _load_script() -> ModuleType:
 init_project = _load_script()
 
 
+def test_template_remote_setup_defaults_to_this_repository() -> None:
+    result = subprocess.run(
+        ["make", "-n", "template-remote-setup"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "git@github.com:xmartlabs/sdlc-ml-python-template.git" in result.stdout
+    assert "marcosdh1987/ml-python-base" not in result.stdout
+
+
 def _git(root: Path, *args: str) -> None:
     subprocess.run(
         ["git", *args],
@@ -202,14 +214,43 @@ def test_rewrite_text_preserves_upstream_lines() -> None:
     "url",
     [
         "git@github.com:xmartlabs/sdlc-ml-python-template.git",
-        "git@github.com:marcosdh1987/ml-python-base.git",  # former name
+        "https://github.com/xmartlabs/sdlc-ml-python-template",
+        "https://github.com/xmartlabs/sdlc-ml-python-template.git",
+        "git@github.com:marcosdh1987/ml-python-base.git",
+        "https://github.com/marcosdh1987/ml-python-base",
+        "https://github.com/marcosdh1987/ml-python-base.git",
     ],
 )
-def test_both_upstream_names_are_preserved(url: str) -> None:
+def test_upstream_urls_are_preserved(url: str) -> None:
     line = f"TEMPLATE_REPO ?= {url}  # ml_python_base\n"
     text, _replaced, skipped = init_project.rewrite_text(line, "demo", "demo")
     assert text == line
     assert skipped == 1
+
+
+@pytest.mark.parametrize(
+    "slug", ["marcosdh1987/ml-python-base", "xmartlabs/sdlc-ml-python-template"]
+)
+def test_upstream_slugs_are_preserved(slug: str) -> None:
+    line = f'DEFAULT_REPOSITORY = "{slug}"\n'
+    assert init_project.rewrite_text(line, "demo", "demo") == (line, 0, 1)
+
+
+def test_a_path_that_looks_like_a_slug_is_still_renamed() -> None:
+    text, replaced, _ = init_project.rewrite_text("src/ml-python-base\n", "d", "d")
+    assert (text, replaced) == ("src/d\n", 1)
+
+
+def test_make_init_formats_after_the_rename_and_before_the_gate() -> None:
+    """The rename changes line lengths; `make ci` only checks the format."""
+    makefile = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+    recipe = makefile.split("\ninit:\n")[1].split("\n\n")[0]
+    steps = [
+        line.split("$(MAKE) ")[1].split()[0]
+        for line in recipe.splitlines()
+        if "$(MAKE) " in line
+    ]
+    assert steps.index("install") < steps.index("format") < steps.index("ci")
 
 
 # --------------------------------------------------------------------------

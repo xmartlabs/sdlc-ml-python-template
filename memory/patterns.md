@@ -17,7 +17,7 @@
 ## Quality
 
 - **Read-only CI.** CI never mutates the tree. Run `make fix` and `make format`
-  locally before pushing; CI runs `make check` + `make check-sync`.
+  locally before pushing; CI runs the same gates as `make ci`.
 - **Docs follow code.** Changes under `src/` or `tests/` must come with a `docs/`
   update (enforced by `.github/workflows/docs-quality-guardrails.yml`).
 

@@ -10,7 +10,7 @@
 
 <!-- What did you actually run? Paste the result, not the intention. -->
 
-- [ ] `make ci` passes locally (check + check-sync + check-docs-coverage)
+- [ ] `make ci` passes locally (check + check-sync + check-derived-projects + check-docs-coverage)
 - [ ] Changes under `src/` or `tests/` ship with a `docs/` update
 - [ ] Governed sources edited (`.github/skills/`, `.github/agents/`, `adapters/`),
       not the generated copies — and `make sync-skills` was run if so

@@ -5,6 +5,109 @@ All notable changes to this template are documented here. The format is based on
 [Semantic Versioning](https://semver.org/). Downstream projects adopt a release with
 `make template-sync REF=vX.Y.Z` (see `docs/template-sync.md`).
 
+## [2.5.0]
+
+`[template_sync].protocol` stays **2**, so a protocol-2 consumer adopts this release with
+`make template-sync REF=v2.5.0`. The checkpoints, skills and governance travel with the
+sync; the platform changes and the project documents do not (see *Migration* below).
+Decision record: `docs/adr/0005-declare-functional-checks-in-markdown-and-report-a-status.md`.
+
+### Added
+- **Optional project documents**: `docs/PRODUCT.md`, `docs/DESIGN.md`,
+  `docs/SECURITY.md` and `docs/VERIFICATION.md`, as short templates. They are never
+  loaded up front, and agents skip one still marked `Status: TEMPLATE`.
+- **Working loop checkpoints**: every adapter's generated region opens with two steps,
+  which project document to open before the first edit and which scenarios to run before
+  calling the work done. One source, `adapters/templates/_skills_block.j2`.
+- **Rules for every change**: above the checkpoints, every adapter states two rules that do
+  not depend on whether the agent considers its change trivial. Original data is never
+  overwritten in place, and a bug fix, even of one line, starts with a reproduction and a
+  hypothesis. Both already were in `.github/`; `CLAUDE.md` no longer lists one-line fixes as
+  tiny changes.
+- `docs/functional-verification.md`: how to declare functional checks, with patterns
+  for a Python library, CLI, API, UI, ML pipeline, LLM agent and MCP server.
+- `make check-derived-projects`, part of `make ci`: creates a project per harness level,
+  under another name, and runs the inherited suite inside it (under a minute). It also
+  checks that an older project can adopt a release without losing its own files.
+- `make opencode-doctor` checks that the installed OpenCode accepts `opencode.json`.
+
+### Changed
+- **`verify_changes`** exercises the changed behavior as well as the gate, and defines
+  one completion report with four separate answers: implementation status, technical
+  quality gates, functional verification and overall verdict. Each check gets `PASS`,
+  `FAIL`, `NOT_RUN`, `BLOCKED` or `NOT_APPLICABLE`; the verdict is not `PASS` while a
+  required check did not run, and a blocked check does not stop the others. Tiny changes
+  and `local_model_32k` use a four-line form. A runner can ask for the same report as
+  JSON. `/verify` and `.github/sdlc.md` now point here.
+- `LOCAL_AGENT.md` names the product and verification documents, and asks for a failed or
+  blocked check on the first line of the report.
+- `plan_and_execute_feature`: a low-risk, one-step change needs a one-to-three sentence
+  plan, not phase reports, a backlog and a skills map.
+- The adapters ask for the governance files before *non-trivial* changes, as
+  `.github/architecture.md` already did, and drop prose that repeated the generated
+  skills block. `OPENCODE.md` and `.github/orchestration.md` name `make check` as the
+  gate instead of an older `format → fix → lint → test` sequence.
+
+### Fixed
+- **`opencode.json`** carried a `_comment` key that OpenCode rejects, so it did not start
+  (already in 2.4.0). A test now checks the file against the closed objects of the schema.
+- **New projects started with a red gate** (already in 2.4.0): 10 inherited tests failed
+  at the `minimal` level, because they assumed the `full` catalog. Expectations now follow
+  the skills the project carries.
+- `make init` also preserves HTTPS template URLs, not only SSH ones, under the current and
+  the former repository name, and keeps the `owner/name` slug of the upstream repository.
+- `make init` runs `make format` after the rename. A name longer than the template's
+  failed the format check.
+- `make template-sync` stages the renamed governance files. The index used to keep the
+  template's package name, and a second run was never clean.
+- `.github/standards.md` and `make help` described `make ci` without all of its gates.
+- **The release manifest names the right commit.** `release.commit` held the SHA of the
+  annotated tag object. It is now the commit that the tag marks.
+- **The release manifest reports platform changes.** `channels.platform` always said
+  `changed: false` with no paths. It now lists the platform files changed since the previous
+  release, with the same rule as the preflight, and `make publish-release` prints them before
+  the confirmation. A release whose previous version cannot be found stops before the tag.
+- The release tooling takes only `vX.Y.Z` tags as the previous release, and counts a file
+  moved out of a platform or governance path as a change to it.
+
+The manifest schema (`harness-release-v1`) and the sync protocol do not change. Manifests
+published up to 2.4.0 keep the old values; `docs/harness-release-lifecycle.md` says how to
+read them.
+
+### Known limitations
+- **Some models may not open the project documents.** The adapters ask for them in text.
+  In exploratory runs three commercial agents did, and one small local model (Qwen Bonsai
+  27B on OpenCode) did not in any of its runs. `docs/local-model-runtime-config.md` →
+  *Project documents may go unread* says what to do.
+- **The effect on agents is not proven.** Results improved between the two candidates of this
+  release, with one run per commercial agent and no control arm. v2.4.0 was not measured.
+  The rules for every change came later and were not measured at all.
+
+### Migration
+- `make template-sync` brings the skills, the governance changes and the checkpoints in
+  every adapter. Nothing to copy by hand. An existing project still runs its own older
+  sync script: use `git add -A` before committing the result, so that the renamed files
+  replace the ones the script staged.
+- The project documents stay out of the sync, which never creates or overwrites them.
+  `docs/template-sync.md` → *Adopt the project documents* has a command that adds only the
+  missing ones. A full merge conflicts with a project file of the same name; keep the
+  project's.
+- `opencode.json`, `LOCAL_AGENT.md`, `Makefile`, `scripts/` and `tests/` are not governance
+  paths. In an existing project, delete the `_comment` key from
+  `provider.gateway.models` by hand, and take the rest with a full merge.
+- Two sentences sit outside the generated region, so the sync does not bring them: in
+  `CLAUDE.md`, one-line fixes are no longer tiny changes; in `.github/copilot-instructions.md`,
+  the `local_model_32k` mode keeps the rules for every change. Edit them by hand.
+- A project that already fails the inherited tests keeps failing them after the sync.
+  `docs/updating-existing-projects.md`, now rewritten around the current commands, shows
+  how to take the corrected ones.
+- **Why this is a minor release.** The release tooling sees changes in `Makefile`,
+  `pyproject.toml`, `scripts/init_project.py` and `scripts/template_sync.py`, which are
+  platform paths, and recommends MAJOR. They add a target, a pytest marker and fixes. No
+  target, skill or governed path was removed or renamed, the registry and the sync protocol
+  are unchanged, and the new templates render on the 2.4.0 engine. A consumer adopts them in
+  its own reviewed PR.
+
 ## [2.4.0]
 
 `[template_sync].protocol` stays **2**, so a protocol-2 consumer adopts this

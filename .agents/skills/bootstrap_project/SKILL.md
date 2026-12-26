@@ -45,7 +45,7 @@ Antigravity, or Copilot: the heavy lifting is system-enforced by
 3. Run `make init NAME=<name>`. It renames the package, rewrites references
    (preserving the upstream template URL needed by `docs/template-sync.md`),
    creates `.env` from `.env.example`, then chains `make install`,
-   `make sync-skills`, `make template-remote-setup`, and `make ci`.
+   `make format`, `make sync-skills`, `make template-remote-setup`, and `make ci`.
 4. If the user tracks a different template fork, pass it through:
    `make init NAME=<name> TEMPLATE_REPO=git@github.com:org/fork.git`.
    The project carries the `minimal` harness level unless the user asks for

@@ -47,8 +47,10 @@ model's verify loop running in that same `.venv` cannot detect it.
 - `make check` — read-only quality gate (use in CI).
 - `make check-sync` — skill-sync drift gate (use in CI).
 - `make check-docs-coverage` — docs-coverage gate (use in CI).
+- `make check-derived-projects` — template only: projects created from it start green
+  (use in CI).
 - `make ci` — full read-only pipeline (`check` + `check-sync` +
-  `check-docs-coverage`).
+  `check-derived-projects` + `check-docs-coverage`).
 - `make format` / `make fix` — local-only, mutate the tree.
 - `make test` — all automated tests with coverage; propagates pytest failures and
   does not format or fix source files.

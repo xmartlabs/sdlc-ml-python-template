@@ -16,7 +16,9 @@
 4. **Read whole, in one call.** `read_file` with no line range — one call per file. Never
    read in 100-line chunks.
 5. **Declare before editing:** `Target file:` / `Expected change:` / `Validation:` (the exact
-   command). Then the edit. Then the result line.
+   command). Then the edit. Then the result line. If the change alters what the product does,
+   first read `docs/PRODUCT.md`. Validation is the repo's gate plus the matching scenario in
+   `docs/VERIFICATION.md`. Skip a document that is missing or marked `Status: TEMPLATE`.
 6. **Runnable first.** Reach the minimal thing that runs before adding features. No
    clean-architecture layering or scaffolding for spikes — one module until it runs
    (see [`docs/task-sizing.md`](docs/task-sizing.md), `spike` tier).
@@ -24,7 +26,8 @@
    full files into chat.
 8. **One increment per chat — then start a NEW chat.** End each validated increment with one
    line: `✅ DONE: <what works>. NEXT: <one line>. Open a NEW chat to continue.` Emit
-   `✅ DONE` only after the rule-5 Validation command was executed and passed. Do not run
+   `✅ DONE` only after the rule-5 Validation command was executed and passed. If the last
+   check failed or could not run, the first line says `FAIL` or `BLOCKED` and why. Do not run
    many increments in one chat: long chats get auto-compacted and you lose the code state —
    the #1 cause of late-conversation breakage.
 9. **Never inventory the file.** Do not output "what's implemented / what's missing"

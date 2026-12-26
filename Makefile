@@ -181,10 +181,14 @@ opencode:
 	fi
 	@set -a; [ -f .env ] && . ./.env; set +a; opencode
 
-# Verify opencode is installed and the configured local endpoints are reachable.
+# Verify opencode is installed, accepts opencode.json (no model call) and can reach the
+# configured local endpoints. The file is checked from outside the repository: inside it,
+# a first start also installs the .opencode/ plugin dependency, which takes minutes.
 opencode-doctor:
 	@set -a; [ -f .env ] && . ./.env; set +a; \
 	if command -v opencode >/dev/null 2>&1; then echo "✅ opencode: $$(opencode --version 2>/dev/null || echo installed)"; \
+	  if err=$$(cfg="$$PWD/opencode.json"; cd / && OPENCODE_CONFIG="$$cfg" opencode debug config 2>&1 >/dev/null); then echo "✅ opencode.json loads"; \
+	  else echo "❌ opencode rejects its configuration:"; echo "$$err"; fi; \
 	else echo "❌ opencode not installed (brew install anomalyco/tap/opencode)"; fi; \
 	for pair in "Ollama=$$OLLAMA_BASE_URL" "LM_Studio=$$LMSTUDIO_BASE_URL"; do \
 	  name=$${pair%%=*}; url=$${pair#*=}; \
@@ -237,17 +241,28 @@ check-skill-tests:
 	done
 	@echo "✅ Skill tests passed."
 
+# Create a project per harness level from this tree and run its inherited suite, then
+# adopt this tree as a release in an older project. Part of `make ci`, not of
+# `make check`: it runs the whole suite once per level. In a project that already ran
+# `make init` there is no template to create from, so every test is skipped.
+check-derived-projects:
+	@if [ ! -d .venv ]; then make install; fi
+	@echo "🌱 Creating projects from this template and running their checks..."
+	@. $(VENV_DIR)/bin/activate && PYTHONPATH=${PWD}/src pytest tests/init_project -m derived_projects -q --no-cov
+
 # Static type checking only.
 typecheck:
 	@if [ ! -d .venv ]; then make install; fi
 	@. $(VENV_DIR)/bin/activate && mypy src/ scripts/
 
-# Full CI pipeline: read-only quality gate + skill-sync drift gate + docs gate.
+# Full CI pipeline: read-only quality gate + skill-sync drift gate + derived projects +
+# docs gate.
 # CI must verify, not mutate — use `make fix`/`make format` locally instead.
 ci:
 	@echo "🚀 Running full CI pipeline (read-only)..."
 	@make check
 	@make check-sync
+	@make check-derived-projects
 	@make check-docs-coverage
 	@echo "✅ CI pipeline completed successfully!"
 
@@ -269,6 +284,7 @@ init:
 	@[ -n "$(NAME)" ] || { echo "❌ Usage: make init NAME=my_project [LEVEL=minimal|full]"; exit 1; }
 	@python3 scripts/init_project.py --name "$(NAME)" $(if $(LEVEL),--level "$(LEVEL)",)
 	@$(MAKE) install
+	@$(MAKE) format  # a longer or shorter package name moves line breaks and import order
 	@$(MAKE) sync-skills
 	@$(MAKE) template-remote-setup
 	@$(MAKE) ci
@@ -490,7 +506,8 @@ help:
 	@echo "  make fix                  Automatically fix issues (ruff check + format)"
 	@echo "  make check                Read-only quality gate (CI-safe: format+lint+bandit+mypy+tests)"
 	@echo "  make typecheck            Static type checking with mypy"
-	@echo "  make ci                   Full read-only pipeline: check + check-sync + check-docs-coverage"
+	@echo "  make ci                   Full read-only pipeline: check + check-sync + check-derived-projects + check-docs-coverage"
+	@echo "  make check-derived-projects Template only: projects created from it start green"
 	@echo "  make check-docs-coverage  Fail if src/tests changed without a docs/ update (vs origin/main)"
 	@echo ""
 	@echo "Testing:"
@@ -545,4 +562,4 @@ clean:
 .DEFAULT_GOAL := help
 
 # Declare phony targets
-.PHONY: init install setup-hooks opencode opencode-doctor toolbelt-doctor clean help generate-requirements test test-unit test-integration format lint lint-fast fix fix-force check check-skill-tests typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters render-catalog route routing-eval routing-eval-live sync-skills check-sync check-docs-coverage purge-external-skills skill-level
+.PHONY: init install setup-hooks opencode opencode-doctor toolbelt-doctor clean help generate-requirements test test-unit test-integration format lint lint-fast fix fix-force check check-skill-tests check-derived-projects typecheck ci template-remote-setup template-sync-preview template-sync-merge template-sync-rebase setup-claude-skills setup-antigravity-skills setup-opencode-skills sync-agents render-adapters render-catalog route routing-eval routing-eval-live sync-skills check-sync check-docs-coverage purge-external-skills skill-level

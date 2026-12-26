@@ -34,6 +34,65 @@ or when a fix you expected to work does not hold):
 - **Context:** <model, dataset, environment, version>
 -->
 
+## Problem: a small local model does not open the project documents — opened 2026-12-24
+
+### Attempt 1 — 2026-12-24 — Refuted
+
+- **Changed:** one routing rule in every adapter, as the last bullet of the skill list.
+- **Expected:** the agent opens `docs/PRODUCT.md` before editing.
+- **Compared against:** nothing; no control arm.
+- **Observed:** 0 of 1 runs. Commercial agents mostly missed it too (1 of 3 opened it).
+- **Context:** Qwen Bonsai 27B, OpenCode 1.19.6, one small task, template `cefa9b5`.
+
+### Attempt 2 — 2026-12-24 — Refuted
+
+- **Changed:** two numbered checkpoints that open every adapter's generated region, and the
+  documents named in `LOCAL_AGENT.md`.
+- **Expected:** the agent opens `docs/PRODUCT.md` and `docs/VERIFICATION.md`.
+- **Compared against:** attempt 1, same task and model.
+- **Observed:** 0 of 3 runs. The commercial agents went to 3 of 3, so the text reaches
+  some models and not this one.
+- **Context:** same model, runtime and task, template `e987b4f`. ADR-0005 has the numbers.
+
+**How to apply:** do not try a third wording. The next attempt is an optional programmatic
+reminder, described in `docs/local-model-runtime-config.md`, against the current text as
+control and with 3 to 5 runs per arm.
+
+## `git checkout <ref> -- <path>` stages what it pulls — 2026-12-24
+
+`make template-sync` pulled governance files with it and then re-applied the package
+rename in the working tree only. The index kept the template's name, so a plain
+`git commit` recorded the wrong one, a second sync never came out clean, and `git diff`
+showed only the rename instead of the incoming change.
+
+**Why it matters:** the working tree looks right, so nobody notices until the commit.
+**How to apply:** a script that edits files after `git checkout <ref> -- <path>` stages
+them again; review such a sync with `git diff HEAD`.
+
+## A rule reaches existing projects only from a governance path — 2026-12-24
+
+`make template-sync` copies `governance_paths` and nothing else. Text added to
+`adapters/registry.toml`, the Makefile or `scripts/` stays behind, and that includes
+improvements to `scripts/template_sync.py` itself. The same text as static prose in
+`adapters/templates/_skills_block.j2` reaches every adapter of every project, with no
+engine change and no protocol bump.
+
+**Why it matters:** a rule can ship in a release and never arrive.
+**How to apply:** put instructions every tool must see in the shared template. Keep
+`registry.toml` for what a project may want to change.
+
+## Tests in this template also run in every project created from it — 2026-12-24
+
+`make init` keeps `tests/` and ends in `make ci`. At v2.4.0 a new `minimal` project failed
+10 inherited tests, all of which assumed the `full` catalog; a `full` project passed. A
+longer project name also failed the format check, because nothing reformatted the renamed
+imports.
+
+**Why it matters:** the template's own gate stayed green; only downstream saw it.
+**How to apply:** read expectations from what the project carries
+(`levels.carried_names`), not from `full`. `tests/init_project/test_derived_projects.py`
+now creates a project per level and runs the inherited suite inside it.
+
 ## A commit-msg hook sees more than the final message — 2026-11-19
 
 Git runs the `commit-msg` hook on the raw message file and cleans it afterwards.

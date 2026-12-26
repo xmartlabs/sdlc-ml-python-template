@@ -12,160 +12,86 @@ one command.
 
 ---
 
-## The release cycle (how tags and CHANGELOG work)
-
-You do NOT tag every commit. Tag when you want downstream projects to adopt a batch of
-governance improvements.
-
-### Decision: when to cut a release
-
-| Change type | Semver | Example |
-|---|---|---|
-| New skill, new SDLC rule, new adapter | `MINOR` (0.x.0) | v0.3.0 |
-| Wording fixes, typo corrections in rules | `PATCH` (0.0.x) | v0.2.1 |
-| Breaking: governance path rename, removed skill | `MAJOR` (x.0.0) | v1.0.0 |
-
-**You can accumulate several normal commits before tagging.** Downstream projects jump
-straight from `v0.2.0` → `v0.3.0` without seeing the intermediate commits.
-
-### Workflow (in `ml-python-base`)
-
-```
-1. Edit CHANGELOG.md   ← first, before the release commit
-2. Normal commits      ← one or many governance improvements
-3. make template-release VERSION=0.3.0   ← bumps pyproject, creates tag
-4. git push origin main --tags           ← publishes to remote
-```
-
-Downstream projects then run `make template-sync REF=v0.3.0`.
-
-### Step 1 — Add a CHANGELOG entry (before or alongside your commits)
-
-Edit `CHANGELOG.md` and prepend a new section above `[0.2.0]`:
-
-```markdown
-## [0.3.0]
-
-### Added
-- New rule X in `.github/sdlc.md`
-- Improved `create_domain_contract` skill
-
-### Changed
-- `.agents/rules/GEMINI.md`: adjusted brainstorming precedence
-```
-
-### Step 2 — Commit governance changes normally
-
-```bash
-git add .github/ .agents/ CHANGELOG.md
-git commit -m "feat: improve domain contract skill and SDLC rules"
-# (repeat for as many commits as needed)
-```
-
-### Step 3 — Cut the release
-
-```bash
-# Tree must be clean (all committed). CHANGELOG must have the [0.3.0] section.
-make template-release VERSION=0.3.0
-# ✅ Bumps pyproject.toml to 0.3.0
-# ✅ Commits "release: v0.3.0"
-# ✅ Creates annotated tag v0.3.0
-```
-
-### Step 4 — Push
-
-```bash
-git push origin main --tags
-```
+Releases are cut in the template by its maintainers; see
+[`harness-release-lifecycle.md`](harness-release-lifecycle.md). A project adopts one by its
+tag. Before starting, read the *Migration* section of that version in the template's
+[`CHANGELOG.md`](https://github.com/xmartlabs/sdlc-ml-python-template/blob/main/CHANGELOG.md),
+and of every version you skip.
 
 ---
 
-## Part A — Publish the template release (once, in `ml-python-base`)
+## Part A — Update the project
 
-Downstream projects pin to a semver tag. Cut one first.
-
-```bash
-cd /path/to/ml-python-base
-
-# 1. Commit the governance + sync mechanism (if not already committed)
-git add -A
-git commit -m "feat: governance updates + selective template sync (v0.2.0)"
-
-# 2. Tag the release (bumps pyproject, validates CHANGELOG, creates tag v0.2.0)
-make template-release VERSION=0.2.0
-
-# 3. Push branch + tags
-git push origin "$(git branch --show-current)" --tags
-```
-
-Now `v0.2.0` is available to every downstream project.
-
----
-
-## Part B — Update an existing downstream project (e.g. `eng_dacs`)
-
-Run these inside the project you want to update.
+Run these inside the project you want to update. The example adopts `v2.5.0`.
 
 ```bash
 cd /path/to/eng_dacs
+REF=v2.5.0
 
 # 1. Clean tree + work on a branch (so you can review the diff before merging)
 git status                      # must be clean; commit or stash first
-git switch -c chore/template-sync-v0.2.0
+git switch -c "chore/template-sync-$REF"
 
 # 2. Make sure the 'template' remote points at ml-python-base (idempotent)
 make template-remote-setup
 # (or, if that target doesn't exist yet in this old project:)
 # git remote add template git@github.com:xmartlabs/sdlc-ml-python-template.git
 
-# 3. Bootstrap the sync script by pulling JUST it from the release tag
+# 3. Take the sync script of the release. An existing project otherwise runs its own
+#    older copy, and one created before the script existed has none.
 git fetch template --tags
-git checkout v0.2.0 -- scripts/template_sync.py
+git checkout "$REF" -- scripts/template_sync.py
 
-# 4. Run the selective governance sync from the tag (regenerates all tool adapters)
-uv run python scripts/template_sync.py --ref v0.2.0 --tool all
+# 4. Preview, then run the selective governance sync (regenerates all tool adapters)
+uv run python scripts/template_sync.py --ref "$REF" --preview
+uv run python scripts/template_sync.py --ref "$REF" --tool all
 #   Only one tool?  ... --tool opencode
-#   Preview first?  uv run python scripts/template_sync.py --ref v0.2.0 --preview
 ```
 
 The script pulls only the governance layer, re-applies **your** package name to the pulled
 files, regenerates the adapters, and writes `.template-version`.
 
 ```bash
-# 5. Review exactly what changed (should be only .github/** , adapters/templates/** , adapters)
+# 5. Review what changed: .github/**, adapters/templates/**, the generated adapters and
+#    native views, docs/generated/, .template-version and scripts/template_sync.py
 git status
-git diff
+git diff HEAD
 
 # 6. Verify nothing drifted and gates pass
 make check-sync
-make check
+make check                      # 10 failures at the minimal level? See Part B, item 2
 
 # 7. Commit + open a PR
 git add -A
-git commit -m "chore: sync template governance to v0.2.0"
-git push -u origin chore/template-sync-v0.2.0
+git commit -m "chore: sync template governance to $REF"
+git push -u origin "chore/template-sync-$REF"
 ```
 
----
+## Part B — Take what the sync leaves out
 
-## Part C — Make future updates one command (optional, recommended)
+The sync never touches files the project owns or platform files. For `v2.5.0` that leaves
+these, and only the ones that apply to you:
 
-Add the `template-sync` / `template-release` make targets so next time you skip Part B step 3-4.
+1. **`opencode.json`**: delete the `_comment` key under `provider.gateway.models`. OpenCode
+   rejects it and does not start. `opencode debug config` shows whether the file loads.
+2. **Inherited tests**: a project created at the `minimal` level by v2.4.0 fails 10 of
+   them; one at `full` passes. The sync neither causes nor fixes that. Take the
+   corrected tests and restore your package name in them:
 
-```bash
-cd /path/to/eng_dacs
-# Pull the two targets' source from the tag, then copy them into your Makefile by hand,
-# OR pull the whole governance-aware Makefile section once via a full sync:
-git show v0.2.0:Makefile | sed -n '/^template-sync:/,/Push with: git push/p'
-```
+   ```bash
+   PKG=your_package                # the directory under src/
+   git checkout "$REF" -- tests/skills_sync
+   perl -pi -e "s/ml_python_base/$PKG/g" tests/skills_sync/*.py
+   make format && make check
+   ```
 
-Paste that block into your `Makefile` (mind the TAB indentation), commit it. From then on:
-
-```bash
-make template-sync REF=v0.3.0       # adopt the next release
-make template-sync                  # or just the latest tag
-make template-sync PREVIEW=1        # see what's coming first
-```
+   This replaces your own edits to those files, if you made any.
+3. **Project documents**: run the command in
+   [`template-sync.md`](template-sync.md#adopt-the-project-documents) to add the missing
+   ones, fill them in, and delete their `Status: TEMPLATE` line. Until then agents skip them.
+4. **`LOCAL_AGENT.md`, `Makefile`, the rest of `scripts/` and `tests/`**: take them with
+   `make template-sync-merge` in a separate reviewed PR. Not needed for the skills or the
+   checkpoints to work.
 
 ---
 
@@ -175,9 +101,9 @@ make template-sync PREVIEW=1        # see what's coming first
   the `.github/*.md` governance docs, `adapters/templates/`. It does **not** touch `src/`,
   `tests/`, `data/`, `Makefile`, or `adapters/registry.toml`.
 - **`adapters/registry.toml`:** left alone on purpose. If the new template version added a
-  tool, compare manually: `git diff v0.2.0 -- adapters/registry.toml`.
+  tool, compare manually: `git diff vX.Y.Z -- adapters/registry.toml`.
 - **Local governance customizations:** if your project edited a governance file, the sync
-  overwrites it and you'll see it in `git diff` — reconcile by hand before committing.
+  overwrites it and you'll see it in `git diff HEAD` — reconcile by hand before committing.
 - **Engine too old:** the selective sync does NOT update the `skills_sync` engine
   (`src/<pkg>/skills_sync/`). If regeneration errors on new template features, do a one-time
   full sync instead: `make template-sync-merge` (resolve conflicts keeping your package name),

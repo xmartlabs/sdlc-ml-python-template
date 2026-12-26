@@ -5,7 +5,8 @@
 When the task is a spike / prototype / vibe-coding session (the user mentions
 `local_model_32k` or `LOCAL_AGENT.md`, or asks to build/fix step by step):
 
-- Apply `LOCAL_AGENT.md` only. **Skip Levels 1-5 below** — no governance, no skill lookups.
+- Apply `LOCAL_AGENT.md` only. **Skip Levels 1-5 below** — no governance, no skill lookups —
+  except the two **Every change** rules, which always apply.
 - **These override the general guidance in this file:** do NOT "gather as much context as
   needed", do NOT "read large chunks", do NOT keep calling tools until fully done. Instead:
   one whole-file read, one targeted edit, one result line, then stop.
@@ -28,20 +29,28 @@ Use the following 4-level structure as the single source of truth:
 - `.github/standards.md`
 - `.github/domain-boundaries.md`
 
-Always read and apply these files before generating code or plans.
+Read and apply these files before planning or writing any non-trivial change.
 
 ## Level 2 — Operational Skills
 
-Internal governed skills are the source of truth:
-
-- `.github/skills/` (internal curated)
-- `.github/skills-external/` (synced external/vendor)
-
-Prefer internal curated skills when both define overlapping capabilities.
-
-Claude Code has a generated native view at `.claude/skills/`, Antigravity has a generated native view at `.agents/skills/`, and OpenCode has a generated native view at `.opencode/skills/`. All three are refreshed with `make sync-skills`; each can also be refreshed individually with `make setup-claude-skills`, `make setup-antigravity-skills`, or `make setup-opencode-skills`. Copilot should continue to use `.github/skills/` and `.github/skills-external/` as inline instruction references.
+Copilot has no native skill view: read the skill files below as inline instructions.
 
 <!-- BEGIN GENERATED SKILLS (managed by skills_sync; do not edit) -->
+**Every change, even one line:**
+
+- Original data is immutable: never overwrite it in place (`data/raw/`).
+- Bug fix: reproduce it and state a hypothesis before editing (`.github/standards.md`).
+
+**Working loop checkpoints** — for a change someone can observe, not a typo, a comment or a pure refactor:
+
+1. **Ground, before the first edit.** Open the document for what you will change:
+   - a feature, rule, output or default → `docs/PRODUCT.md`
+   - how people or programs use it (UI, API, CLI) → `docs/DESIGN.md`
+   - permissions, data, secrets or external services → `docs/SECURITY.md`
+2. **Verify, before saying it is done.** Open `docs/VERIFICATION.md`, run each scenario covering the change and report its status. One you could not run is `BLOCKED` or `NOT_RUN`, with the reason; a green gate does not replace it.
+
+Skip documents missing or marked `Status: TEMPLATE`. Active ones: `grep -L "Status: TEMPLATE" docs/PRODUCT.md docs/DESIGN.md docs/SECURITY.md docs/VERIFICATION.md`
+
 Read skills from `.github/skills/` (internal, wins on name conflicts) and `.github/skills-external/` (vendored). Full catalog (families, visibility, profiles): `docs/generated/skills-catalog.md`.
 
 **Start here — match the intent, then read that skill (9 entrypoints own every task):**
