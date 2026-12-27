@@ -20,6 +20,11 @@ import pytest
 from ml_python_base.skills_sync.config import load_registry
 from ml_python_base.skills_sync.discovery import discover_skills
 from ml_python_base.skills_sync.hashing import file_sha256
+from ml_python_base.skills_sync.levels import (
+    carried_names,
+    load_levels,
+    load_selection,
+)
 from ml_python_base.skills_sync.models import KIND_EXTERNAL
 from ml_python_base.skills_sync.overlay import BANNER_TITLE
 from ml_python_base.skills_sync.permissions import (
@@ -52,6 +57,15 @@ def _external_skills():
         for s in discover_skills(REPO_ROOT, registry=REGISTRY)
         if s.kind == KIND_EXTERNAL
     ]
+
+
+def _carried() -> set[str]:
+    """Skills this project projects: all of them, or its harness level's (ADR-0003)."""
+    return carried_names(
+        discover_skills(REPO_ROOT, registry=REGISTRY),
+        load_levels(REPO_ROOT),
+        load_selection(REPO_ROOT),
+    )
 
 
 def _bundle_text(skill) -> str:
@@ -87,10 +101,14 @@ def test_projected_skill_carries_the_banner_and_source_is_untouched(
     skill_name: str,
 ) -> None:
     projected = REPO_ROOT / ".claude/skills" / skill_name / "SKILL.md"
-    assert projected.is_file() and not projected.is_symlink()
-    text = projected.read_text(encoding="utf-8")
-    assert BANNER_TITLE in text
-    assert _policy().summary in text
+    if skill_name in _carried():
+        assert projected.is_file() and not projected.is_symlink()
+        text = projected.read_text(encoding="utf-8")
+        assert BANNER_TITLE in text
+        assert _policy().summary in text
+    else:
+        # Outside this project's harness level: no unguarded copy may be left behind.
+        assert not projected.parent.exists()
 
     source = REPO_ROOT / ".github/skills-external" / skill_name / "SKILL.md"
     assert BANNER_TITLE not in source.read_text(encoding="utf-8")

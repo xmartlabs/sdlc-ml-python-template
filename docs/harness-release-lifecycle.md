@@ -44,7 +44,7 @@ The governance/platform allowlist and the sync `protocol` live in
 | `make harness-platform-summary [BASE_REF=…]` | Report platform changes + migration need. |
 | `make harness-release-check [VERSION=…] [BASE_REF=…] [PROPOSAL=…] [ISSUE=…] [PR=…] [REQUIRE_PROVENANCE=1] [ALLOW_PLATFORM=1] [SKIP_GATES=1]` | Read-only preflight. |
 | `make harness-release [VERSION=…]` | Manual fallback: preflight + print the publish steps without executing them. |
-| `make harness-release-manifest VERSION=0.2.0 PUBLISHED_AT=<iso8601>` | Regenerate the release asset by hand **after** the tag exists (`publish-release` does this automatically). |
+| `make harness-release-manifest VERSION=0.2.0 PUBLISHED_AT=<iso8601> [BASE_REF=…]` | Regenerate the release asset by hand **after** the tag exists (`publish-release` does this automatically). |
 
 `VERSION` defaults to the version in `pyproject.toml` and `BASE_REF` to the latest
 tag — with no arguments, every target acts on the release that is actually in flight.
@@ -80,6 +80,15 @@ git switch main && git pull
 make publish-release
 ```
 
+When the notes are already written under `## [Unreleased]`, step 1 still adds its own
+section of raw commit subjects above them. Drop that section and rename the heading, only
+the first one, instead of leaving both:
+
+```bash
+git restore CHANGELOG.md
+perl -0pi -e 's/^## \[Unreleased\]$/## [X.Y.Z]/m' CHANGELOG.md
+```
+
 `publish-release` refuses to run off `main`, out of sync with `origin/main`, without
 `gh`, or with a red preflight. It executes, in order: annotated tag → push tag →
 `gh release create` (notes extracted from the `## [X.Y.Z]` CHANGELOG section) →
@@ -95,8 +104,36 @@ The manifest is generated under `dist/` (already git-ignored) so the release ass
 Delete any stray copy left in the repo root from an earlier run; the authoritative
 copy lives on the GitHub Release.
 
-The release manifest schema is `schemas/harness-release-v1.schema.json` (see
-`docs/../schemas`). The deprecated `make template-release` target — which used to
+### What the manifest says about the release
+
+The schema is `schemas/harness-release-v1.schema.json`. Two fields are computed from git:
+
+- **`release.commit`** is the commit the tag marks, for annotated and lightweight tags. It
+  equals `git rev-parse 'vX.Y.Z^{commit}'`, not the SHA of the tag object.
+- **`channels.platform`** is the platform delta since the previous release. `paths` lists
+  the changed files, deleted and moved ones included. It follows the preflight's rule: a
+  delta that is only the version bump (`pyproject.toml`, `uv.lock`) is not a platform
+  change, so `changed` is `false` and `paths` is empty. Note that
+  `channels.governance.paths` is different: it lists the synced locations, changed or not.
+
+The registry and the files are read at the tag, so regenerating an old manifest from a later
+`main` gives the same answer. The previous release is chosen like this:
+
+| Situation | Behavior |
+|---|---|
+| `BASE_REF` given | That ref. An unknown ref, or the release's own tag, is an error |
+| A `vX.Y.Z` tag exists in the release's history | The nearest one, as in the preflight. Nightly, archive and `-rc` tags do not count |
+| No lower version among the local tags (first release) | Every platform file is new: `changed` is `true` and `paths` lists them all |
+| Lower versions exist but none is in its history, or the clone is shallow | Error asking for `BASE_REF`; nothing is guessed |
+
+`publish-release` resolves all this before it creates the tag, and prints the platform delta
+that the manifest will record.
+
+**Manifests published up to v2.4.0 are wrong in both fields**: `commit` holds the tag object
+and `platform` always says `changed: false`. They are left as published. For those releases,
+trust `release.ref` and resolve it with the command above.
+
+The deprecated `make template-release` target — which used to
 auto-commit and auto-tag — now refuses to run and points here.
 
 ## The version bump is a platform path — and auto-allowed

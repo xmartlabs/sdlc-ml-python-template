@@ -49,3 +49,7 @@ jobs:
 
       - name: Skill-sync drift gate
         run: make check-sync
+
+      # A test that passes only in this repository would leave every new project red.
+      - name: Projects created from this template start green
+        run: make check-derived-projects

@@ -27,7 +27,8 @@ Primary commands:
 - `make add PKG=<package>`
 - `make format` / `make fix` — local-only (mutate the tree).
 - `make check` — read-only quality gate (CI-safe).
-- `make ci` — full read-only pipeline (`check` + `check-sync`).
+- `make ci` — full read-only pipeline (`check` + `check-sync` +
+  `check-derived-projects` + `check-docs-coverage`).
 
 ### Retry and Malformed-Command Policy
 

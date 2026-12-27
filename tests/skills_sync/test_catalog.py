@@ -178,9 +178,19 @@ def test_repository_catalog_is_valid() -> None:
 
 
 def test_repository_skills_all_declare_a_family() -> None:
+    """Every skill the template ships is classified.
+
+    A project (it has a ``harness.toml``) may add a skill with no catalog metadata at
+    all, which docs/skills-management.md allows; one that declares some needs a family.
+    """
+    is_project = (REPO_ROOT / "harness.toml").is_file()
     registry = load_registry(REPO_ROOT / "adapters/registry.toml")
     skills = discover_skills(REPO_ROOT, registry=registry)
-    unclassified = sorted(s.name for s in skills if s.meta.family == "unclassified")
+    unclassified = sorted(
+        s.name
+        for s in skills
+        if s.meta.family == "unclassified" and not (is_project and not s.meta.triggers)
+    )
     assert unclassified == [], f"skills without a family: {unclassified}"
 
 

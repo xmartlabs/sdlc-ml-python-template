@@ -107,11 +107,13 @@ harness-release-check:
 # Generate the release manifest asset AFTER the tag exists. (publish-release
 # does this for you; keep this target for regenerating an asset by hand.)
 # Usage: make harness-release-manifest VERSION=0.2.0 PUBLISHED_AT=2026-07-22T15:00:00Z \
-#            [PROPOSAL=HEP-2026-014] [ISSUE=...] [PR=...] [MIGRATION=docs/...] [BREAKING=1]
+#            [BASE_REF=v0.1.0] [PROPOSAL=HEP-2026-014] [ISSUE=...] [PR=...] \
+#            [MIGRATION=docs/...] [BREAKING=1]   (default BASE_REF: the release before it)
 harness-release-manifest:
 	@[ -n "$(VERSION)" ] || { echo "❌ VERSION is required. Example: VERSION=0.2.0"; exit 1; }
 	@[ -n "$(PUBLISHED_AT)" ] || { echo "❌ PUBLISHED_AT is required (ISO-8601)."; exit 1; }
 	@$(HARNESS_RELEASE) release-manifest --version $(VERSION) --published-at $(PUBLISHED_AT) \
+		$(if $(BASE_REF),--base-ref $(BASE_REF),) \
 		$(if $(PROPOSAL),--proposal $(PROPOSAL),) \
 		$(if $(ISSUE),--issue $(ISSUE),) \
 		$(if $(PR),--pr $(PR),) \

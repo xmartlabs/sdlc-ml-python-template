@@ -8,6 +8,9 @@ documented claim and the enforced behaviour cannot drift.
 An alias exists only while something still says the old name — an old prompt, a
 downstream repository, a saved benchmark case. Removing one is a deliberate
 breaking change, which is why the table records *why* each is still here.
+
+A project under a harness level (ADR-0003) maps only the aliases whose replacement
+it carries, so the adapter test reads that selection instead of assuming ``full``.
 """
 
 from __future__ import annotations
@@ -20,6 +23,11 @@ import pytest
 from ml_python_base.skills_sync.catalog import build_view, resolve_name
 from ml_python_base.skills_sync.config import load_registry
 from ml_python_base.skills_sync.discovery import discover_skills
+from ml_python_base.skills_sync.levels import (
+    carried_names,
+    load_levels,
+    load_selection,
+)
 from ml_python_base.skills_sync.renderer import BEGIN_MARKER, END_MARKER
 from ml_python_base.skills_sync.routing import route
 
@@ -28,6 +36,7 @@ REGISTRY = load_registry(REPO_ROOT / "adapters/registry.toml")
 SKILLS = discover_skills(REPO_ROOT, registry=REGISTRY)
 VIEW = build_view(SKILLS, REGISTRY)
 ALIASES = VIEW.aliases
+CARRIED = carried_names(SKILLS, load_levels(REPO_ROOT), load_selection(REPO_ROOT))
 ALIAS_IDS = [alias.name for alias in ALIASES]
 
 #: Native views an alias must never appear in.
@@ -97,11 +106,16 @@ def test_alias_is_available_for_migration(alias) -> None:
 
 @pytest.mark.parametrize("alias", ALIASES, ids=ALIAS_IDS)
 def test_alias_appears_in_every_adapter_only_as_a_mapping(alias) -> None:
-    """Discoverable enough to migrate, never listed as a choice."""
+    """Discoverable enough to migrate, never listed as a choice, never dangling."""
     for tool in REGISTRY.tools:
         assert tool.adapter_file
         text = (REPO_ROOT / tool.adapter_file).read_text(encoding="utf-8")
         block = text.split(BEGIN_MARKER)[1].split(END_MARKER)[0]
+        if alias.replacement not in CARRIED:
+            assert f"`{alias.name}`" not in block, (
+                f"{tool.adapter_file} maps {alias.name} to a skill not carried here"
+            )
+            continue
         assert f"`{alias.name}` → `{alias.replacement}`" in block, (
             f"{tool.adapter_file} does not map {alias.name}"
         )

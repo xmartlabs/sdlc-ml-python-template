@@ -922,6 +922,232 @@ def test_publish_mid_failure_reports_remaining_steps(
 
 
 # --------------------------------------------------------------------------- #
+# What the manifest says about the release: its commit and its platform delta
+# --------------------------------------------------------------------------- #
+
+_GOVERNANCE_EDIT = {".github/architecture.md": "# Architecture\nnext\n"}
+
+
+def _commit_release(
+    root: Path, version: str, changes: dict[str, str | None] | None = None
+) -> str:
+    """Commit `changes` (None deletes the file) plus the version bump; return the SHA."""
+    for rel, text in (changes or {}).items():
+        if text is None:
+            (root / rel).unlink()
+        else:
+            _write(root, rel, text)
+    _set_version(root, version)
+    _write(root, "CHANGELOG.md", f"# Changelog\n\n## [{version}]\n\n- Note.\n")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", f"release {version}")
+    return _git(root, "rev-parse", "HEAD")
+
+
+def _manifest(
+    root: Path, version: str, monkeypatch: pytest.MonkeyPatch, **kwargs
+) -> dict:
+    """The manifest as a dict, captured where it is serialized to YAML."""
+    captured: list[dict] = []
+    monkeypatch.setattr(
+        hr, "serialize_yaml", lambda data: captured.append(data) or "captured\n"
+    )
+    hr.write_release_manifest(root, version, "2026-07-22T15:00:00Z", **kwargs)
+    return captured[0]
+
+
+@pytest.mark.parametrize("tag_args", [("-a", "-m", "release"), ()])
+def test_manifest_records_the_commit_and_not_the_tag_object(
+    publish_repo: Path, monkeypatch: pytest.MonkeyPatch, tag_args: tuple[str, ...]
+) -> None:
+    commit = _git(publish_repo, "rev-parse", "HEAD")
+    _git(publish_repo, "tag", *tag_args, "v0.3.0")
+    kind = _git(publish_repo, "cat-file", "-t", "v0.3.0")
+    assert kind == ("tag" if tag_args else "commit")
+
+    manifest = _manifest(publish_repo, "0.3.0", monkeypatch)
+    assert manifest["release"]["commit"] == commit
+
+
+def test_manifest_ignores_a_branch_named_like_the_tag(
+    publish_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commit = _git(publish_repo, "rev-parse", "HEAD")
+    _git(publish_repo, "tag", "-a", "v0.3.0", "-m", "release")
+    _commit_release(publish_repo, "0.4.0")
+    _git(publish_repo, "branch", "v0.3.0")
+    manifest = _manifest(publish_repo, "0.3.0", monkeypatch)
+    assert manifest["release"]["commit"] == commit
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        pytest.param({}, [], id="version-bump-only"),
+        pytest.param(_GOVERNANCE_EDIT, [], id="governance-only"),
+        pytest.param({"docs/guide.md": "text\n"}, [], id="neither-channel"),
+        pytest.param(
+            {"Makefile": "check:\n\t@echo new\n"},
+            ["Makefile", "pyproject.toml"],
+            id="modified",
+        ),
+        pytest.param(
+            {"src/ml_python_base/skills_sync/new.py": "x = 1\n"},
+            ["pyproject.toml", "src/ml_python_base/skills_sync/new.py"],
+            id="added",
+        ),
+        pytest.param({"Makefile": None}, ["Makefile", "pyproject.toml"], id="deleted"),
+        pytest.param(
+            {"Makefile": None, "build/tasks.mk": "check:\n\t@echo ok\n"},
+            ["Makefile", "pyproject.toml"],
+            id="moved-out-of-the-platform",
+        ),
+    ],
+)
+def test_manifest_platform_delta_matches_the_preflight(
+    publish_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    changes: dict[str, str | None],
+    expected: list[str],
+) -> None:
+    _git(publish_repo, "tag", "-a", "v0.3.0", "-m", "previous")
+    _commit_release(publish_repo, "0.4.0", changes)
+    preflight = hr.check_release(publish_repo, "0.4.0", base_ref="v0.3.0")
+
+    _git(publish_repo, "tag", "-a", "v0.4.0", "-m", "release")
+    # The delta belongs to the tag: later commits must not leak into it.
+    _commit_release(publish_repo, "0.5.0", {"adapters/registry.toml": _REGISTRY + "\n"})
+    manifest = _manifest(publish_repo, "0.4.0", monkeypatch)
+
+    platform = manifest["channels"]["platform"]
+    assert platform == {"changed": bool(expected), "paths": expected}
+    assert _codes(preflight) == ({"platform_change"} if expected else set())
+    for path in expected:
+        assert path in preflight[0].message
+    assert hr.validate_manifest(manifest, hr.load_schema()) == []
+
+
+def test_manifest_classifies_with_the_policy_of_the_release(
+    publish_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _git(publish_repo, "tag", "-a", "v0.3.0", "-m", "previous")
+    _commit_release(publish_repo, "0.4.0", {"Makefile": "check:\n\t@echo new\n"})
+    _git(publish_repo, "tag", "-a", "v0.4.0", "-m", "release")
+    later = _REGISTRY.replace('    "Makefile",\n', "").replace(
+        "protocol = 1", "protocol = 2"
+    )
+    _commit_release(publish_repo, "0.5.0", {"adapters/registry.toml": later})
+
+    manifest = _manifest(publish_repo, "0.4.0", monkeypatch)
+    assert "Makefile" in manifest["channels"]["platform"]["paths"]
+    assert manifest["compatibility"]["sync_protocol"] == 1
+
+
+def test_manifest_of_a_first_release_lists_every_platform_file(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write(repo, "skills-lock.json", "{}\n")
+    _commit_release(repo, "0.2.0")
+    for name in ("nightly", "archive/v0.1.0", "v0.2.0-rc.1"):
+        _git(repo, "tag", "-a", name, "-m", "not a release")
+    _git(repo, "tag", "-a", "v0.2.0", "-m", "first")
+    _commit_release(repo, "0.3.0")
+    _git(repo, "tag", "-a", "v0.3.0", "-m", "a later one is not a previous one")
+    manifest = _manifest(repo, "0.2.0", monkeypatch)
+    assert manifest["channels"]["platform"] == {
+        "changed": True,
+        "paths": ["Makefile", "adapters/registry.toml", "pyproject.toml"],
+    }
+
+
+def _detach_history(root: Path) -> None:
+    """Restart `main` without ancestors, as a mirrored or shallow repository does."""
+    _git(root, "checkout", "-q", "--orphan", "fresh")
+    _git(root, "commit", "-q", "-m", "restart")
+    _git(root, "branch", "-M", "fresh", "main")
+
+
+def test_manifest_refuses_to_guess_an_unreachable_previous_release(
+    publish_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _detach_history(publish_repo)
+    _git(publish_repo, "tag", "-a", "v0.3.0", "-m", "release")
+    with pytest.raises(hr.ReleaseError, match="--base-ref") as error:
+        _manifest(publish_repo, "0.3.0", monkeypatch)
+    assert error.value.exit_code == hr.EXIT_MISSING
+    assert not (publish_repo / "dist").exists()
+
+    # Naming the previous release resolves it.
+    manifest = _manifest(publish_repo, "0.3.0", monkeypatch, base_ref="v0.2.0")
+    assert manifest["channels"]["platform"] == {"changed": False, "paths": []}
+
+
+def test_manifest_does_not_take_a_shallow_clone_for_a_first_release(
+    publish_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit_release(publish_repo, "0.4.0")
+    _git(publish_repo, "tag", "-a", "v0.4.0", "-m", "release")
+    shallow = tmp_path / "shallow"
+    source = publish_repo.as_uri()
+    _git(tmp_path, "clone", "-q", "--depth=1", "-b", "v0.4.0", source, str(shallow))
+    assert _git(shallow, "tag") == "v0.4.0"
+    with pytest.raises(hr.ReleaseError, match="full history"):
+        _manifest(shallow, "0.4.0", monkeypatch)
+
+
+@pytest.mark.parametrize("base_ref", ["v9.9.9", "v0.3.0"])
+def test_manifest_rejects_a_base_ref_that_cannot_be_a_previous_release(
+    publish_repo: Path, monkeypatch: pytest.MonkeyPatch, base_ref: str
+) -> None:
+    """An unknown ref, or the release itself, which would always read as unchanged."""
+    _git(publish_repo, "tag", "-a", "v0.3.0", "-m", "release")
+    monkeypatch.setattr(hr, "REPO_ROOT", publish_repo)
+    args = ["release-manifest", "--version", "0.3.0", "--published-at", "now"]
+    assert hr.main([*args, "--base-ref", base_ref]) != hr.EXIT_OK
+    assert not (publish_repo / "dist").exists()
+
+
+def test_publish_records_the_same_platform_delta_it_announced(
+    publish_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    commit = _commit_release(
+        publish_repo, "0.4.0", {"Makefile": "check:\n\t@echo new\n"}
+    )
+    _git(publish_repo, "push", "-q", "origin", "main")
+    monkeypatch.setattr(hr, "REPO_ROOT", publish_repo)
+    monkeypatch.setattr(hr.shutil, "which", lambda _: "/usr/bin/gh")
+    monkeypatch.setattr(hr, "run", _intercepting_runner([], {"push"}))
+    publish = ["publish", "--skip-gates", "--yes"]
+
+    assert hr.main(publish) == hr.EXIT_INCOMPAT
+    assert not hr.tag_exists(publish_repo, "0.4.0")
+
+    assert hr.main([*publish, "--allow-platform"]) == hr.EXIT_OK
+    assert "platform.changed=true (Makefile, pyproject.toml)" in capsys.readouterr().out
+    text = (publish_repo / "dist/harness-release-v0.4.0.yaml").read_text()
+    assert f"  commit: {commit}\n" in text
+    assert (
+        "  platform:\n    changed: true\n    paths:\n"
+        "      - Makefile\n      - pyproject.toml\n"
+    ) in text
+
+
+def test_publish_stops_before_tagging_when_the_previous_release_is_unreachable(
+    publish_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+    _detach_history(publish_repo)
+    _git(publish_repo, "push", "-q", "-f", "origin", "main")
+    recorded: list[list[str]] = []
+    monkeypatch.setattr(hr, "REPO_ROOT", publish_repo)
+    monkeypatch.setattr(hr.shutil, "which", lambda _: "/usr/bin/gh")
+    monkeypatch.setattr(hr, "run", _intercepting_runner(recorded, {"push"}))
+    assert hr.main(["publish", "--skip-gates", "--yes"]) == hr.EXIT_MISSING
+    assert "baseline_unresolved" in capsys.readouterr().out
+    assert recorded == []
+    assert not hr.tag_exists(publish_repo, "0.3.0")
+
+
+# --------------------------------------------------------------------------- #
 # Repository slug resolution
 # --------------------------------------------------------------------------- #
 
@@ -940,4 +1166,4 @@ def test_repository_prefers_env_override(monkeypatch) -> None:
 def test_repository_falls_back_when_no_remote(monkeypatch, tmp_path: Path) -> None:
     """A repo with no `origin` must still stamp a slug, not crash or emit empty."""
     monkeypatch.delenv(hr.REPOSITORY_ENV_VAR, raising=False)
-    assert hr.repository(tmp_path) == hr.DEFAULT_REPOSITORY
+    assert hr.repository(tmp_path) == "xmartlabs/sdlc-ml-python-template"

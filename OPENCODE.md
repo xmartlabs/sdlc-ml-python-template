@@ -4,7 +4,7 @@ Use this repository-level structure as the canonical source of instructions.
 
 ## Level 1 — Governance
 
-Always read and apply these files before generating code or plans:
+Read and apply these files before planning or writing any non-trivial change:
 
 - `.github/architecture.md`
 - `.github/standards.md`
@@ -64,6 +64,21 @@ Each skill exposes a `SKILL.md` file with purpose, required input, output format
 When a task matches a skill, read its `SKILL.md` before generating code or plans.
 
 <!-- BEGIN GENERATED SKILLS (managed by skills_sync; do not edit) -->
+**Every change, even one line:**
+
+- Original data is immutable: never overwrite it in place (`data/raw/`).
+- Bug fix: reproduce it and state a hypothesis before editing (`.github/standards.md`).
+
+**Working loop checkpoints** — for a change someone can observe, not a typo, a comment or a pure refactor:
+
+1. **Ground, before the first edit.** Open the document for what you will change:
+   - a feature, rule, output or default → `docs/PRODUCT.md`
+   - how people or programs use it (UI, API, CLI) → `docs/DESIGN.md`
+   - permissions, data, secrets or external services → `docs/SECURITY.md`
+2. **Verify, before saying it is done.** Open `docs/VERIFICATION.md`, run each scenario covering the change and report its status. One you could not run is `BLOCKED` or `NOT_RUN`, with the reason; a green gate does not replace it.
+
+Skip documents missing or marked `Status: TEMPLATE`. Active ones: `grep -L "Status: TEMPLATE" docs/PRODUCT.md docs/DESIGN.md docs/SECURITY.md docs/VERIFICATION.md`
+
 Skills are projected into `.opencode/skills/`; governed sources: `.github/skills/` (internal, wins on name conflicts) and `.github/skills-external/` (vendored). Full catalog (families, visibility, profiles): `docs/generated/skills-catalog.md`.
 
 **Start here — match the intent, then read that skill (9 entrypoints own every task):**
@@ -124,7 +139,7 @@ Refresh with `make sync-skills`; `make check-sync` verifies it is current.
 Prefer system-enforced quality over model-only behavior:
 
 - Automation policy: `.github/automation.md`
-- Quality gate sequence: `make format` → `make fix` → `make lint` → `make test`
+- Fix locally with `make format` → `make fix`; the read-only gate is `make check`
 
 Check `Makefile` before suggesting commands.
 

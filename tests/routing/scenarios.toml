@@ -65,6 +65,15 @@ forbidden_skills = ["requesting-code-review"]
 reason = "The verification step is verify_changes."
 
 [[scenario]]
+id = "functional-verification"
+tags = ["positive"]
+prompt = "Exercise the behavior of the new export command and report the evidence"
+expected_family = "quality-testing-debugging"
+expected_skills = ["verify_changes"]
+forbidden_skills = ["generate_e2e_tests", "plan_and_execute_feature"]
+reason = "Observing existing behavior is verification, not writing a permanent test."
+
+[[scenario]]
 id = "is-it-done"
 tags = ["positive"]
 prompt = "Is it done? run the checks and report"

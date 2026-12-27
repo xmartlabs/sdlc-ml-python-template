@@ -179,7 +179,7 @@ make lint
 make check
 
 # 5. Full CI pipeline — read-only, never mutates the tree
-#    (= make check + make check-sync + make check-docs-coverage)
+#    (= make check + make check-sync + make check-derived-projects + make check-docs-coverage)
 make ci
 ```
 
@@ -307,6 +307,16 @@ Documentation template:
 
 - `docs/implementation-template.md` (use it when implementing and testing new changes)
 
+Optional project documents (short templates; agents open one only when a change
+touches its topic, and skip it until you fill it in):
+
+- `docs/PRODUCT.md` — problem, users, principles, goals and non-goals
+- `docs/DESIGN.md` — interface and consistency decisions for UI, API, CLI or pipelines
+- `docs/SECURITY.md` — assets, trust boundaries, threat model, agent permissions
+  (to report a vulnerability, use the root `SECURITY.md`)
+- `docs/VERIFICATION.md` — how to show the product works, beyond `make check`; patterns
+  per project type in [docs/functional-verification.md](docs/functional-verification.md)
+
 Self-hosted / local-model mode (`local_model_32k`):
 
 - To develop with small self-hosted models (Qwen 3.x / 3.6, 27B-35B @ 32k), the recommended
@@ -363,7 +373,7 @@ assessments of AI-assisted coding skill (and what a template can/can't influence
 | `make check-sync` | Fail if any generated skill/agent/catalog artifact is stale |
 | `make check-docs-coverage` | Fail if `src/`/`tests/` changed without a `docs/` update |
 | `make typecheck` | Static type checking only (mypy) |
-| `make ci` | Full read-only pipeline: `check` + `check-sync` + `check-docs-coverage` |
+| `make ci` | Full read-only pipeline: `check` + `check-sync` + `check-derived-projects` + `check-docs-coverage` |
 | `make toolbelt-doctor` | Check expected CLIs and configured local service endpoints |
 | `make setup-claude-skills` | Generate `.claude/skills` native symlinks from governed skills |
 | `make setup-antigravity-skills` | Generate `.agents/skills` native Antigravity mirror from governed skills |
@@ -562,7 +572,8 @@ make template-sync PREVIEW=1          # inspect the diff before applying
 make template-sync TOOL=opencode      # regenerate only one tool's adapter
 ```
 
-Review with `git diff`, then `make check-sync && make check`, then commit on a branch.
+Review with `git diff HEAD`, then `make check-sync && make check`, then `git add -A` and commit
+on a branch.
 
 > **Sync protocol.** `adapters/registry.toml` declares a `[template_sync].protocol`
 > (currently **2**). Governance files are safe to adopt on their own only while the
@@ -573,7 +584,7 @@ Review with `git diff`, then `make check-sync && make check`, then commit on a b
 > Migration steps for a repository that vendors the engine:
 > [docs/skills-catalog-v3-audit.md](docs/skills-catalog-v3-audit.md).
 
-For the **full release cycle** (when to tag, semver rules, bootstrap for older projects),
+To update an existing project step by step, including one too old to have `template-sync`,
 see [docs/updating-existing-projects.md](docs/updating-existing-projects.md).
 For the full sync workflow (conflict resolution, full-repo merge/rebase option),
 see [docs/template-sync.md](docs/template-sync.md).

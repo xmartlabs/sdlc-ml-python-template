@@ -38,11 +38,6 @@
         "apiKey": "{env:GATEWAY_TOKEN}"
       },
       "models": {
-        "_comment": [
-          "EXAMPLE ALIASES. These names must match model_name entries in YOUR",
-          "gateway/config.yaml (see gateway/config.example.yaml). Replace them with",
-          "the aliases your gateway actually serves; opencode lists them via /models."
-        ],
         "build-local": { "name": "Self-hosted coder, capped (build tier)" },
         "small-local": { "name": "Self-hosted small model (titles, quick tasks)" },
         "plan-cloud": { "name": "Cloud model for the plan tier" },

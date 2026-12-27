@@ -146,12 +146,19 @@ def test_write_selection_round_trips(tmp_path: Path) -> None:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
-    """A copy of this repository's governed and generated tree."""
+    """A copy of this repository's governed and generated tree, at ``full``.
+
+    The tests below compare against ``full``. A project that selected another level
+    is widened first; without a selection the committed output is used untouched.
+    """
     root = tmp_path / "project"
     ignore = shutil.ignore_patterns(
         ".git", ".venv", "__pycache__", "*.pyc", "node_modules"
     )
     shutil.copytree(REPO_ROOT, root, ignore=ignore, symlinks=True)
+    if (root / "harness.toml").exists():
+        (root / "harness.toml").unlink()
+        assert _cli(root, "sync") == 0
     return root
 
 

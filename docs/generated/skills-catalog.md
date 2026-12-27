@@ -34,7 +34,7 @@ The names a developer needs to know. Each one composes the primitives below.
 | `requesting-code-review` | quality-testing-debugging | core | external | Dispatch a reviewer with precise context to review the finished diff before merging |
 | `research_current_info` | research | core | internal | Governed web search for facts that may have changed (versions, APIs, releases), cited and dated |
 | `systematic_debugging` | quality-testing-debugging | core | internal | Reproduce → isolate → hypothesize → fix → verify a bug or failing test, one cause at a time |
-| `verify_changes` | quality-testing-debugging | core | internal | Run the read-only gate (`make check`, `make check-sync`) and report pass/fail honestly before calling work done |
+| `verify_changes` | quality-testing-debugging | core | internal | Run the read-only gate, exercise the changed behavior, and report a status with evidence before calling work done |
 
 ## Internal primitives
 
@@ -175,7 +175,7 @@ Phrases the deterministic router (`python -m ml_python_base.skills_sync route "<
 | `requesting-code-review` | code review, review my changes, review the diff, review this pr, request review, second pair of eyes, before merging |
 | `research_current_info` | latest version, current version, is this still, has this changed, up-to-date, what is the latest, release notes, pricing, recent news |
 | `systematic_debugging` | failing test, fails with, traceback, exception, keyerror, bug, does not work, doesn't work, unexpected behavior, regression, crash, error when, broken |
-| `verify_changes` | verify, run the checks, quality gate, make check, is it done, final checks, run the tests and report, quality checks, before merging |
+| `verify_changes` | verify, run the checks, quality gate, make check, is it done, final checks, run the tests and report, quality checks, functional verification, exercise the behavior, before merging |
 | `address_review` | address_review, address the review, address review comments, fix the review comments, answer the review, reviewer comments on my pr, atendé los comentarios del pr |
 | `create_domain_contract` | use case, repository interface, domain contract, persistence boundary, port and adapter, protocol for the repository |
 | `executing-plans` | execute the written plan, separate session, docs/superpowers/plans |

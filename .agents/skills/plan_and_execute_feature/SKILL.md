@@ -51,6 +51,11 @@ Deliver a feature through explicit orchestration phases with architecture-safe e
   small single-file backlog and execute one step per turn. See the weak-model section below
   and `LOCAL_AGENT.md`.
 
+**Scale to the task.** In any mode, a low-risk, reversible change that is one verifiable step
+inside one module needs a one-to-three sentence plan (files, change, verification command) in
+place of Phases 1-3, and no phase report, backlog or skills map. The adapter's working loop
+checkpoints and Phase 5 apply in every mode.
+
 ## Required Input
 
 - Feature request.
@@ -72,7 +77,7 @@ Deliver a feature through explicit orchestration phases with architecture-safe e
   `docs/task-sizing.md`.
 - Selected skills map.
 - Code/test/doc change summary.
-- Validation checklist with pass/fail evidence.
+- Completion report from `verify_changes`.
 
 ## Phases
 
@@ -105,7 +110,7 @@ Deliver a feature through explicit orchestration phases with architecture-safe e
 ### Phase 5 - Validation
 
 - Validate against `.github/automation.md` and `.github/orchestration.md`.
-- Review diffs, run required checks, and produce final summary.
+- Review the diff, then apply `verify_changes` and close with its completion report.
 
 ## Small-context / weak-model mode
 
@@ -136,7 +141,8 @@ weak models otherwise try to regenerate whole files and fail with `Response too 
 ## Execution Rules
 
 1. Internal skills have precedence over external synced skills.
-2. In `mode: full`, no direct implementation without completing Phase 1 and Phase 2.
+2. In `mode: full`, no direct implementation without completing Phase 1 and Phase 2 (or the
+   one-step plan above).
 3. Prefer minimal file churn and strict scope boundaries.
 4. Include tests and `docs/` updates when behavior changes.
 5. Escalate blockers with explicit assumptions and next actions.

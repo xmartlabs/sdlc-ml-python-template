@@ -26,7 +26,7 @@ architectural change needs an ADR.
 ```bash
 make format   # apply formatting
 make fix      # apply safe lint fixes
-make ci       # check + check-sync + check-docs-coverage
+make ci       # check + check-sync + check-derived-projects + check-docs-coverage
 ```
 
 CI is **read-only**: it verifies and never reformats. If `make ci` is red locally, CI

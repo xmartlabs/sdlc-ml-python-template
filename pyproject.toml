@@ -1,6 +1,6 @@
 [project]
 name = "ml-python-base"
-version = "2.4.0"
+version = "2.5.0"
 description = "Python ML project template with a governed, multi-tool AI harness"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -123,10 +123,13 @@ addopts = [
     "--strict-markers",
     "--tb=short",
     "--cov-report=term-missing:skip-covered",
+    # Creating whole projects is slow: `make ci` runs these with its own `-m`.
+    "-m not derived_projects",
 ]
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "integration: marks tests as integration tests",
+    "derived_projects: creates projects from this template (make check-derived-projects)",
 ]
 
 [tool.coverage.run]

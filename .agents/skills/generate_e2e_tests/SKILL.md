@@ -27,7 +27,7 @@ Generate end-to-end tests that validate critical user or API flows.
 
 ## Required Input
 
-- Target flow description.
+- Target flow description, or a scenario from `docs/VERIFICATION.md` when filled in.
 - Entry point (API/CLI/service).
 - Fixtures or test data assumptions.
 - Success and failure criteria.
